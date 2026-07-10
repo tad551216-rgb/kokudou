@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="酷道カート425">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>方眼カート 〜酷道425号〜 | つくる手帖</title>
+<style>
+  :root {
+    --cream: #f7f4ea;
+    --indigo: #2c5077;
+    --vermillion: #c9472e;
+    --grid: rgba(44, 80, 119, 0.08);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--cream);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  #game {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-box {
+    background: rgba(247, 244, 234, 0.92);
+    border: 2px solid var(--indigo);
+    border-radius: 10px;
+    padding: 4px 10px;
+    color: var(--indigo);
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(44,80,119,0.15);
+  }
+  .hud-label { font-size: 10px; letter-spacing: 0.1em; opacity: 0.75; }
+  .hud-value { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  #hud-time .hud-value { color: var(--vermillion); font-size: 26px; }
+  #hud-time.low .hud-value { animation: blink 0.5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .hud-sub { font-size: 11px; font-weight: 600; opacity: 0.8; }
+
+  /* ---------- 操作ボタン ---------- */
+  .ctrl {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+    width: 88px; height: 88px;
+    border-radius: 50%;
+    border: 3px solid var(--indigo);
+    background: rgba(247, 244, 234, 0.85);
+    color: var(--indigo);
+    font-size: 34px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 20;
+    box-shadow: 0 3px 8px rgba(44,80,119,0.25);
+    touch-action: none;
+  }
+  .ctrl:active, .ctrl.on {
+    background: var(--indigo); color: var(--cream);
+    transform: scale(0.94);
+  }
+  #btnL { left: 18px; }
+  #btnR { right: 18px; }
+  #btnB {
+    left: 50%; transform: translateX(-50%);
+    width: 72px; height: 72px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+    border-color: var(--vermillion); color: var(--vermillion);
+    font-size: 14px;
+  }
+  #btnB:active, #btnB.on {
+    background: var(--vermillion); color: var(--cream);
+    transform: translateX(-50%) scale(0.94);
+  }
+  #btnSound {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    left: 50%; transform: translateX(-50%);
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid var(--indigo);
+    background: rgba(247,244,234,0.9); color: var(--indigo);
+    font-size: 18px; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ---------- オーバーレイ ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+      var(--cream);
+    background-size: 20px 20px, 20px 20px, auto;
+    padding: 24px; text-align: center;
+    color: var(--indigo);
+  }
+  .overlay.hidden { display: none; }
+  .ttl-sub {
+    font-size: 14px; letter-spacing: 0.35em; font-weight: 600;
+    margin-bottom: 6px; opacity: 0.8;
+  }
+  .ttl-main {
+    font-size: clamp(30px, 9vw, 48px); font-weight: 900;
+    letter-spacing: 0.06em; line-height: 1.25;
+  }
+  .ttl-main .accent { color: var(--vermillion); }
+  .ttl-sign {
+    display: inline-block; margin: 16px 0;
+    background: #1a5cb0; color: #fff;
+    padding: 10px 22px 14px; border-radius: 0 0 42px 42px;
+    font-weight: 900; font-size: 22px;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 3px #1a5cb0, 0 4px 10px rgba(0,0,0,0.2);
+  }
+  .ttl-sign small { display: block; font-size: 10px; font-weight: 600; letter-spacing: 0.2em; }
+  .desc {
+    font-size: 14px; line-height: 1.9; margin: 10px 0 20px;
+    max-width: 420px;
+  }
+  .desc b { color: var(--vermillion); }
+  .btn-start {
+    background: var(--vermillion); color: var(--cream);
+    border: none; border-radius: 999px;
+    font-size: 18px; font-weight: 800;
+    padding: 14px 46px;
+    box-shadow: 0 4px 0 #8f2f1d;
+    letter-spacing: 0.1em;
+  }
+  .btn-start:active { transform: translateY(3px); box-shadow: 0 1px 0 #8f2f1d; }
+  .score-line { font-size: 15px; margin: 4px 0; }
+  .score-big { font-size: 40px; font-weight: 900; color: var(--vermillion); margin: 8px 0; }
+  .best-mark { color: var(--vermillion); font-weight: 800; }
+
+  /* ---------- トースト ---------- */
+  #toast {
+    position: fixed; top: 26%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    z-index: 35; pointer-events: none;
+    background: rgba(247,244,234,0.95);
+    border: 3px solid var(--vermillion);
+    border-radius: 14px;
+    color: var(--vermillion);
+    font-size: 22px; font-weight: 900;
+    padding: 12px 26px;
+    opacity: 0; transition: opacity 0.2s, transform 0.2s;
+    text-align: center; line-height: 1.5;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #toast small { display: block; font-size: 13px; color: var(--indigo); font-weight: 700; }
+  .footer-note {
+    position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    font-size: 11px; opacity: 0.6; letter-spacing: 0.1em;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" style="display:none">
+  <div class="hud-box" id="hud-dist">
+    <div class="hud-label">きょり</div>
+    <div class="hud-value" id="distV">0m</div>
+    <div class="hud-sub" id="nextV">次: --</div>
+  </div>
+  <div class="hud-box" id="hud-time">
+    <div class="hud-label">のこり時間</div>
+    <div class="hud-value" id="timeV">75</div>
+  </div>
+  <div class="hud-box" id="hud-speed">
+    <div class="hud-label">スピード</div>
+    <div class="hud-value" id="speedV">0</div>
+    <div class="hud-sub">km/h</div>
+  </div>
+</div>
+
+<button id="btnSound" style="display:none">🔊</button>
+<button id="btnL" class="ctrl" style="display:none">◀</button>
+<button id="btnR" class="ctrl" style="display:none">▶</button>
+<button id="btnB" class="ctrl" style="display:none">ブレーキ</button>
+
+<div id="toast"></div>
+
+<div id="startOverlay" class="overlay">
+  <div class="ttl-sub">つくる手帖 方眼ゲーム</div>
+  <div class="ttl-main">方眼カート<br><span class="accent">〜酷道をゆく〜</span></div>
+  <div class="ttl-sign">425<small>KOKUDO</small></div>
+  <div class="desc">
+    和歌山・御坊から龍神をこえて尾鷲まで。<br>
+    日本三大酷道のひとつ <b>国道425号</b> を<br>
+    ゴーカートで駆けぬけよう。<br><br>
+    ◀ ▶ でハンドル、まんなかでブレーキ。<br>
+    <b>落石・対向の軽トラ・お猿さん</b>に注意!<br>
+    看板を通過すると時間がのびます。
+  </div>
+  <button class="btn-start" id="btnStart">スタート</button>
+  <div class="footer-note">ガードレールはありません — 酷道ですから</div>
+</div>
+
+<div id="overOverlay" class="overlay hidden">
+  <div class="ttl-sub">タイムアップ</div>
+  <div class="ttl-main">おつかれさま<br>でした</div>
+  <div style="margin:14px 0 4px">
+    <div class="score-line" id="resDist">走行距離: 0m</div>
+    <div class="score-line" id="resCp">通過した看板: 0</div>
+    <div class="score-big" id="resScore">0点</div>
+    <div class="score-line" id="resBest"></div>
+  </div>
+  <button class="btn-start" id="btnRetry">もういちど</button>
+  <div class="footer-note">酷道425号 — 通り抜けできて、よかったですね</div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ================= 基本定数 ================= */
+const SEG_L   = 200;          // セグメント長
+const RUMBLE  = 3;            // 縞の間隔
+const ROAD_W  = 1000;         // 道路の半幅(ワールド単位)
+const DRAW_N  = 110;          // 描画セグメント数
+const CAM_H   = 1000;         // カメラ高さ
+const FOV_D   = 0.84;         // 投影係数 1/tan(fov/2)
+const MAX_SPD = 12000;        // 最高速(単位/秒)
+const TOP_KMH = 78;           // 表示上の最高速度
+const M_PER_S_TOP = TOP_KMH / 3.6;
+
+const COL = {
+  light: { road:"#6f6f67", grass:"#8ba46f", rumble:"#ece8da", edge:"#9a9a90" },
+  dark:  { road:"#67675f", grass:"#829a68", rumble:"#c9472e", edge:"#8f8f85" },
+  water: { road:"#7fa8c0", grass:"#829a68", rumble:"#5f88a6", edge:"#7fa8c0" },
+  cream: "#f7f4ea", indigo: "#2c5077", vermillion: "#c9472e"
+};
+
+const CHECKPOINTS = ["川辺", "龍神温泉", "牛廻越", "十津川", "池原", "坂本ダム", "尾鷲"];
+const CP_DIST = 2200;         // チェックポイント間(m)
+const TIME_START = 75, TIME_BONUS = 40;
+
+/* ================= キャンバス ================= */
+const cv = document.getElementById("game");
+const cx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + "px"; cv.style.height = H + "px";
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ================= コース生成 ================= */
+let segments = [], trackLen = 0;
+const lastY = () => segments.length ? segments[segments.length-1].p2.world.y : 0;
+
+function addSeg(curve, y) {
+  const i = segments.length;
+  segments.push({
+    index: i,
+    p1: { world: { y: lastY(), z:  i    * SEG_L }, camera: {}, screen: {} },
+    p2: { world: { y: y,       z: (i+1) * SEG_L }, camera: {}, screen: {} },
+    curve, sprites: [], cars: [],
+    roadF: 1, water: false, clipY: 0,
+    color: Math.floor(i / RUMBLE) % 2
+  });
+}
+const easeIn    = (a,b,p) => a + (b-a) * Math.pow(p,2);
+const easeInOut = (a,b,p) => a + (b-a) * (-Math.cos(p*Math.PI)/2 + 0.5);
+
+function addRoad(enter, hold, leave, curve, y) {
+  const startY = lastY(), endY = startY + y * SEG_L, total = enter + hold + leave;
+  for (let n = 0; n < enter; n++)
+    addSeg(easeIn(0, curve, n/enter), easeInOut(startY, endY, n/total));
+  for (let n = 0; n < hold; n++)
+    addSeg(curve, easeInOut(startY, endY, (enter+n)/total));
+  for (let n = 0; n < leave; n++)
+    addSeg(easeInOut(curve, 0, n/leave), easeInOut(startY, endY, (enter+hold+n)/total));
+}
+
+function markNarrow(from, to) {
+  for (let i = from; i < to && i < segments.length; i++) segments[i].roadF = 0.62;
+}
+function markWater(from, to) {
+  for (let i = from; i < to && i < segments.length; i++) segments[i].water = true;
+}
+function addSprite(i, type, char, offset, collidable, w, deadly) {
+  if (i < 0 || i >= segments.length) return;
+  segments[i].sprites.push({ type, char, offset, collidable, w: w || 0.2, deadly: !!deadly, hit: false });
+}
+
+function buildTrack() {
+  segments = [];
+  addRoad(40, 60, 40, 0, 0);                     // 御坊の街なか(直線)
+  addRoad(25, 25, 25,  2, 0);
+  addRoad(25, 25, 25, -2, 0);
+  addRoad(30, 40, 30,  0, 20);                   // 山へ登りはじめ
+  addRoad(20, 20, 20,  4, 15);                   // つづら折り
+  addRoad(20, 20, 20, -5, 15);
+  addRoad(15, 15, 15,  6, 10);                   // ヘアピン
+  addRoad(15, 15, 15, -6, 10);
+  const narrowA = segments.length;
+  addRoad(20, 60, 20,  1, 5);                    // 狭隘区間(崖沿い)
+  markNarrow(narrowA, segments.length);
+  addRoad(20, 20, 20, -4, -10);                  // 下り
+  const waterA = segments.length + 8;
+  addRoad(15, 30, 15, 0, -5);                    // 洗い越し
+  markWater(waterA, waterA + 8);
+  addRoad(25, 25, 25,  3, 25);                   // 牛廻越への登り
+  addRoad(15, 15, 15, -6, 15);
+  addRoad(15, 15, 15,  6, 10);
+  const narrowB = segments.length;
+  addRoad(20, 70, 20, -1, 0);                    // 二つ目の狭隘区間
+  markNarrow(narrowB, segments.length);
+  addRoad(20, 20, 20,  5, -20);                  // 十津川へ下る
+  addRoad(20, 20, 20, -5, -20);
+  const waterB = segments.length + 6;
+  addRoad(15, 25, 15, 0, -10);
+  markWater(waterB, waterB + 6);
+  addRoad(30, 40, 30, 2, 0);
+  addRoad(30, 30, 30, -2, 0);
+  // 高さを 0 に戻して周回できるように
+  const back = -lastY() / SEG_L;
+  addRoad(30, 40, 30, 0, back);
+  trackLen = segments.length * SEG_L;
+  decorate();
+}
+
+function decorate() {
+  const N = segments.length;
+  // 街なかの看板
+  addSprite(20, "sign", "酷道425号\nこの先 離合困難", -1.6, false);
+  addSprite(28, "sign", "落石注意", 1.6, false);
+  // 並木・杉林
+  for (let i = 30; i < N; i += 4 + Math.floor(Math.random()*5)) {
+    const s = segments[i];
+    if (Math.random() < 0.85)
+      addSprite(i, "emoji", Math.random() < 0.7 ? "🌲" : "🌳",
+        -(1.6 + Math.random()*1.2), false);
+    if (Math.random() < 0.7 && s.roadF === 1)
+      addSprite(i, "emoji", "🌲", 1.7 + Math.random()*1.2, false);
+  }
+  // 狭隘区間: 山側に岩壁・谷側に「!」看板
+  segments.forEach((s, i) => {
+    if (s.roadF < 1) {
+      if (i % 6 === 0) addSprite(i, "emoji", "⛰️", -1.35, false);
+      if (i % 22 === 0) addSprite(i, "sign", "ガードレール\nなし", 1.15, false);
+    }
+  });
+  // 障害物(街なか以降)
+  for (let i = 180; i < N - 40; i += 14 + Math.floor(Math.random()*20)) {
+    const r = Math.random();
+    const off = -0.65 + Math.random() * 1.3;
+    if (r < 0.45)      addSprite(i, "emoji", "🪨", off, true, 0.22, true);
+    else if (r < 0.72) addSprite(i, "emoji", "🐒", off, true, 0.18, false);
+    else if (r < 0.88) addSprite(i, "emoji", "🦌", off, true, 0.22, false);
+    else               addSprite(i, "emoji", "🚧", off, true, 0.2, true);
+  }
+}
+
+/* ================= 対向車(軽トラ) ================= */
+let cars = [];
+function initCars() {
+  cars = [];
+  for (let n = 0; n < 7; n++) {
+    cars.push({
+      z: ((n + 1) / 8) * trackLen,
+      offset: -0.35 + Math.random() * 0.7,
+      speed: MAX_SPD * (0.18 + Math.random() * 0.1),
+      char: Math.random() < 0.7 ? "🛻" : "🚚"
+    });
+  }
+}
+
+/* ================= ゲーム状態 ================= */
+let state = "title"; // title | play | over
+let position = 0, playerX = 0, speed = 0;
+let meters = 0, timeLeft = TIME_START, cpIndex = 0, cpCount = 0, lap = 0;
+let crashTimer = 0, invuln = 0, shake = 0, splash = 0;
+let keyL = false, keyR = false, keyB = false;
+let bgOffset = 0;
+let best = 0;
+try { best = parseInt(localStorage.getItem("kokudoKartBest") || "0", 10) || 0; } catch(e) {}
+
+function resetGame() {
+  buildTrack(); initCars();
+  position = 0; playerX = 0; speed = 0;
+  meters = 0; timeLeft = TIME_START; cpIndex = 0; cpCount = 0; lap = 0;
+  crashTimer = 0; invuln = 0; shake = 0; splash = 0; bgOffset = 0;
+  segments.forEach(s => s.sprites.forEach(sp => sp.hit = false));
+}
+
+/* ================= サウンド ================= */
+let ac = null, engineOsc = null, engineGain = null, soundOn = true;
+function initAudio() {
+  if (ac) return;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    engineOsc = ac.createOscillator();
+    engineOsc.type = "sawtooth";
+    const lp = ac.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = 420;
+    engineGain = ac.createGain(); engineGain.gain.value = 0;
+    engineOsc.connect(lp); lp.connect(engineGain); engineGain.connect(ac.destination);
+    engineOsc.start();
+  } catch(e) { ac = null; }
+}
+function engineSound() {
+  if (!ac || !engineOsc) return;
+  const r = speed / MAX_SPD;
+  const target = (state === "play" && soundOn) ? 0.05 + r * 0.05 : 0;
+  engineOsc.frequency.setTargetAtTime(55 + r * 170, ac.currentTime, 0.05);
+  engineGain.gain.setTargetAtTime(target, ac.currentTime, 0.08);
+}
+function sfx(freq, dur, type, vol) {
+  if (!ac || !soundOn) return;
+  try {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || "square"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.15, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + dur);
+  } catch(e) {}
+}
+const sfxCrash = () => { sfx(90, 0.4, "sawtooth", 0.3); sfx(60, 0.5, "square", 0.2); };
+const sfxCp    = () => { sfx(660, 0.12, "square", 0.12); setTimeout(() => sfx(880, 0.2, "square", 0.12), 110); };
+const sfxSplash= () => sfx(240, 0.25, "triangle", 0.15);
+const sfxAnimal= () => sfx(500, 0.15, "triangle", 0.15);
+
+/* ================= 入力 ================= */
+function bindHold(el, set) {
+  const on  = e => { e.preventDefault(); set(true);  el.classList.add("on"); initAudio(); ac && ac.resume && ac.resume(); };
+  const off = e => { e.preventDefault(); set(false); el.classList.remove("on"); };
+  el.addEventListener("pointerdown", on);
+  el.addEventListener("pointerup", off);
+  el.addEventListener("pointercancel", off);
+  el.addEventListener("pointerleave", off);
+}
+bindHold(document.getElementById("btnL"), v => keyL = v);
+bindHold(document.getElementById("btnR"), v => keyR = v);
+bindHold(document.getElementById("btnB"), v => keyB = v);
+window.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft")  keyL = true;
+  if (e.key === "ArrowRight") keyR = true;
+  if (e.key === "ArrowDown" || e.key === " ") keyB = true;
+});
+window.addEventListener("keyup", e => {
+  if (e.key === "ArrowLeft")  keyL = false;
+  if (e.key === "ArrowRight") keyR = false;
+  if (e.key === "ArrowDown" || e.key === " ") keyB = false;
+});
+document.getElementById("btnSound").addEventListener("click", e => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? "🔊" : "🔇";
+});
+
+/* ================= トースト ================= */
+let toastTimer = null;
+function toast(html, ms) {
+  const t = document.getElementById("toast");
+  t.innerHTML = html;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms || 1400);
+}
+
+/* ================= 更新 ================= */
+function findSeg(z) {
+  return segments[Math.floor(((z % trackLen) + trackLen) % trackLen / SEG_L) % segments.length];
+}
+function overlap(x1, w1, x2, w2) {
+  return Math.max(x1 - w1, x2 - w2) < Math.min(x1 + w1, x2 + w2);
+}
+function crash(msg, sub, penalty) {
+  speed = 0; crashTimer = 1.2; invuln = 2.2; shake = 1;
+  timeLeft = Math.max(0, timeLeft - (penalty || 0));
+  sfxCrash();
+  toast(msg + (sub ? `<small>${sub}</small>` : ""), 1500);
+}
+
+function update(dt) {
+  const seg = findSeg(position);
+  const spdR = speed / MAX_SPD;
+
+  if (crashTimer > 0) crashTimer -= dt;
+  if (invuln > 0) invuln -= dt;
+  if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
+  if (splash > 0) splash -= dt;
+
+  // アクセル / ブレーキ
+  if (crashTimer <= 0) {
+    if (keyB) speed -= MAX_SPD * 1.3 * dt;
+    else      speed += MAX_SPD / 5.5 * dt;
+  }
+  // ハンドル
+  const dx = 2.2 * dt * Math.max(spdR, 0.1);
+  if (keyL) playerX -= dx;
+  if (keyR) playerX += dx;
+  // 遠心力
+  playerX -= dx * spdR * seg.curve * 0.32;
+
+  // 洗い越し
+  if (seg.water && spdR > 0.25 && splash <= 0) {
+    splash = 0.6; speed *= 0.7; sfxSplash();
+    toast("🌊 洗い越し!<small>川が道路をわたっています</small>", 1000);
+  }
+
+  // 路肩・転落
+  const limit = seg.roadF * 0.92;
+  if (Math.abs(playerX) > limit) {
+    if (Math.abs(playerX) > seg.roadF + 0.55 && spdR > 0.1) {
+      crash("⚠️ 転落!", "ガードレールはありません…", 6);
+      playerX = 0;
+    } else {
+      speed -= MAX_SPD * 0.9 * dt;   // 砂利で減速
+      shake = Math.max(shake, 0.5);
+    }
+  }
+
+  speed = Math.max(0, Math.min(speed, MAX_SPD));
+  position = (position + speed * dt) % trackLen;
+  if (position < 0) position += trackLen;
+  meters += spdR * M_PER_S_TOP * dt;
+  bgOffset += seg.curve * spdR * dt * 12;
+
+  // スプライト衝突
+  if (invuln <= 0) {
+    const pw = 0.16;
+    for (let k = 0; k <= 1; k++) {
+      const s = segments[(seg.index + k) % segments.length];
+      for (const sp of s.sprites) {
+        if (!sp.collidable || sp.hit) continue;
+        if (overlap(playerX, pw, sp.offset * s.roadF, sp.w * s.roadF)) {
+          sp.hit = true;
+          if (sp.deadly) {
+            crash(sp.char === "🪨" ? "💥 落石に衝突!" : "💥 ガシャン!", "酷道の洗礼です", 5);
+          } else {
+            speed *= 0.35; invuln = 1.2; shake = 0.6; sfxAnimal();
+            toast(sp.char + " あぶない!<small>動物の飛び出しに注意</small>", 1100);
+          }
+        }
+      }
+    }
+    // 対向車
+    for (const car of cars) {
+      const cs = findSeg(car.z);
+      if (cs.index === seg.index && overlap(playerX, pw, car.offset * seg.roadF, 0.24)) {
+        crash("💥 対向車と正面衝突!", "離合(りごう)は ゆずりあいで", 6);
+        car.z = (position + trackLen * 0.45) % trackLen;
+        break;
+      }
+    }
+  }
+
+  // 対向車の移動
+  for (const car of cars) {
+    car.z = ((car.z - car.speed * dt) % trackLen + trackLen) % trackLen;
+    const gap = ((car.z - position) % trackLen + trackLen) % trackLen;
+    if (gap > trackLen - SEG_L * 4) {
+      car.z = (position + trackLen * (0.25 + Math.random() * 0.4)) % trackLen;
+      car.offset = -0.35 + Math.random() * 0.7;
+    }
+  }
+
+  // チェックポイント
+  const nextAt = (cpIndex + 1) * CP_DIST;
+  if (meters >= nextAt) {
+    cpIndex++; cpCount++;
+    timeLeft += TIME_BONUS;
+    const name = CHECKPOINTS[(cpIndex - 1) % CHECKPOINTS.length];
+    const lapN = Math.floor((cpIndex - 1) / CHECKPOINTS.length);
+    sfxCp();
+    toast(`🪧 ${name}${lapN > 0 ? " (" + (lapN + 1) + "周目)" : ""} 通過!<small>+${TIME_BONUS}秒</small>`, 1600);
+  }
+
+  // 時間
+  timeLeft -= dt;
+  if (timeLeft <= 0) { timeLeft = 0; gameOver(); }
+
+  engineSound();
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById("distV").textContent =
+    meters >= 1000 ? (meters/1000).toFixed(1) + "km" : Math.floor(meters) + "m";
+  const nextName = CHECKPOINTS[cpIndex % CHECKPOINTS.length];
+  const remain = Math.max(0, Math.ceil((cpIndex + 1) * CP_DIST - meters));
+  document.getElementById("nextV").textContent = `次: ${nextName} ${remain}m`;
+  document.getElementById("timeV").textContent = Math.ceil(timeLeft);
+  document.getElementById("hud-time").classList.toggle("low", timeLeft < 10);
+  document.getElementById("speedV").textContent = Math.round(speed / MAX_SPD * TOP_KMH);
+}
+
+/* ================= 描画 ================= */
+function project2(p, camX, camY, camZ, roadW) {
+  p.camera.x = (p.world.x || 0) - camX;
+  p.camera.y = p.world.y - camY;
+  p.camera.z = p.world.z - camZ;
+  if (p.camera.z < 1) p.camera.z = 1;
+  const s = FOV_D / p.camera.z;
+  p.screen.scale = s;
+  p.screen.x = Math.round(W/2 + s * p.camera.x * W/2);
+  p.screen.y = Math.round(H/2 - s * p.camera.y * H/2);
+  p.screen.w = Math.round(s * roadW * W/2);
+}
+
+function poly(x1,y1,x2,y2,x3,y3,x4,y4,color) {
+  cx.fillStyle = color;
+  cx.beginPath();
+  cx.moveTo(x1,y1); cx.lineTo(x2,y2); cx.lineTo(x3,y3); cx.lineTo(x4,y4);
+  cx.closePath(); cx.fill();
+}
+
+function drawBackground() {
+  // 空
+  const g = cx.createLinearGradient(0, 0, 0, H*0.6);
+  g.addColorStop(0, "#e7eef5");
+  g.addColorStop(1, COL.cream);
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, W, H);
+  // 遠山(藍のシルエット2層)
+  drawHills(H*0.5, 90, 0.004, bgOffset*8,  "rgba(44,80,119,0.18)");
+  drawHills(H*0.52, 60, 0.007, bgOffset*16, "rgba(44,80,119,0.30)");
+}
+function drawHills(base, amp, freq, off, color) {
+  cx.fillStyle = color;
+  cx.beginPath();
+  cx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) {
+    const y = base - Math.abs(Math.sin((x + off) * freq) * amp)
+                   - Math.sin((x + off) * freq * 2.7) * amp * 0.3;
+    cx.lineTo(x, y);
+  }
+  cx.lineTo(W, H);
+  cx.closePath(); cx.fill();
+}
+
+function fogRect(y1, y2, n) {
+  const f = 1 - Math.exp(-Math.pow(n / DRAW_N, 2) * 5);
+  if (f > 0.02) {
+    cx.fillStyle = `rgba(231,238,245,${f.toFixed(3)})`;
+    cx.fillRect(0, Math.min(y1,y2), W, Math.abs(y1-y2)+1);
+  }
+}
+
+function drawSprite(sp, seg, percent) {
+  const s1 = seg.p1.screen, s2 = seg.p2.screen;
+  const scale = s1.scale + (s2.scale - s1.scale) * (percent || 0);
+  const roadHalf = (s1.w + (s2.w - s1.w) * (percent||0));
+  const x = s1.x + (s2.x - s1.x) * (percent||0) + roadHalf * sp.offset;
+  const y = s1.y + (s2.y - s1.y) * (percent||0);
+  const clip = seg.clipY;
+
+  cx.save();
+  cx.beginPath();
+  cx.rect(0, 0, W, clip);
+  cx.clip();
+
+  if (sp.type === "sign") {
+    const w = Math.max(scale * W * 260, 4), h = w * 0.55;
+    if (w > 8) {
+      cx.fillStyle = "#f7f4ea";
+      cx.strokeStyle = COL.indigo; cx.lineWidth = Math.max(w*0.03, 1);
+      const rx = x - w/2, ry = y - h - w*0.25;
+      cx.fillRect(rx, ry, w, h); cx.strokeRect(rx, ry, w, h);
+      cx.fillRect(x - w*0.03, y - w*0.25, w*0.06, w*0.25);
+      cx.fillStyle = COL.vermillion;
+      cx.font = `800 ${h*0.3}px sans-serif`;
+      cx.textAlign = "center"; cx.textBaseline = "middle";
+      const lines = sp.char.split("\n");
+      lines.forEach((ln, i) => {
+        cx.fillText(ln, x, ry + h * (0.32 + i * 0.38));
+      });
+    }
+  } else {
+    const size = Math.max(scale * W * (sp.big ? 340 : 230), 3);
+    if (size > 5) {
+      cx.font = `${size}px sans-serif`;
+      cx.textAlign = "center"; cx.textBaseline = "bottom";
+      cx.fillText(sp.char, x, y);
+    }
+  }
+  cx.restore();
+}
+
+function drawCar(car, seg, percent) {
+  drawSprite({ type:"emoji", char: car.char, offset: car.offset, big: true }, seg, percent);
+}
+
+function drawPlayer() {
+  const cxp = W/2 + (shake > 0 ? (Math.random()-0.5) * shake * 14 : 0);
+  const baseY = H - Math.min(H*0.16, 130) + (shake > 0 ? (Math.random()-0.5) * shake * 8 : 0);
+  const u = Math.min(W, 520) / 100;
+  const steer = (keyL ? -1 : 0) + (keyR ? 1 : 0);
+  const blink = invuln > 0 && Math.floor(invuln * 10) % 2 === 0;
+  if (blink) return;
+
+  cx.save();
+  cx.translate(cxp, baseY);
+  cx.rotate(steer * 0.06);
+  // 後輪
+  cx.fillStyle = "#222";
+  cx.fillRect(-13*u, -6*u, 5*u, 9*u);
+  cx.fillRect(  8*u, -6*u, 5*u, 9*u);
+  // ボディ(朱色)
+  cx.fillStyle = COL.vermillion;
+  cx.beginPath();
+  cx.moveTo(-9*u, 2*u); cx.lineTo(9*u, 2*u);
+  cx.lineTo(7*u, -9*u); cx.lineTo(-7*u, -9*u);
+  cx.closePath(); cx.fill();
+  cx.strokeStyle = "#8f2f1d"; cx.lineWidth = u*0.7; cx.stroke();
+  // シートとヘルメット(藍色)
+  cx.fillStyle = COL.indigo;
+  cx.fillRect(-4.5*u, -12*u, 9*u, 5*u);
+  cx.beginPath(); cx.arc(0, -13*u, 4*u, Math.PI, 0); cx.fill();
+  cx.fillStyle = COL.cream;
+  cx.fillRect(-2.5*u, -14.5*u, 5*u, 1.6*u);
+  // ゼッケン
+  cx.fillStyle = COL.cream;
+  cx.beginPath(); cx.arc(0, -3.5*u, 3.2*u, 0, Math.PI*2); cx.fill();
+  cx.fillStyle = COL.indigo;
+  cx.font = `800 ${4.4*u}px sans-serif`;
+  cx.textAlign = "center"; cx.textBaseline = "middle";
+  cx.fillText("425", 0, -3.3*u);
+  cx.restore();
+
+  // 水しぶき
+  if (splash > 0) {
+    cx.font = `${u*14}px sans-serif`;
+    cx.textAlign = "center";
+    cx.fillText("💦", cxp - u*12, baseY - u*6);
+    cx.fillText("💦", cxp + u*12, baseY - u*4);
+  }
+}
+
+function render() {
+  drawBackground();
+
+  const baseSeg = findSeg(position);
+  const basePct = (position % SEG_L) / SEG_L;
+  const playerSeg = baseSeg;
+  const camY = CAM_H + playerSeg.p1.world.y +
+    (playerSeg.p2.world.y - playerSeg.p1.world.y) * basePct;
+  const camX = playerX * ROAD_W;
+
+  let x = 0, dx = -(baseSeg.curve * basePct);
+  let maxY = H;
+  const drawn = [];
+
+  // 対向車を各セグメントへ割り当て
+  segments.forEach(s => { if (s.cars.length) s.cars = []; });
+  for (const car of cars) {
+    const s = findSeg(car.z);
+    s.cars.push(car);
+  }
+
+  for (let n = 0; n < DRAW_N; n++) {
+    const seg = segments[(baseSeg.index + n) % segments.length];
+    const looped = seg.index < baseSeg.index;
+    const camZ = position - (looped ? trackLen : 0);
+    const rw = ROAD_W * seg.roadF;
+
+    project2(seg.p1, camX - x, camY, camZ, rw);
+    project2(seg.p2, camX - x - dx, camY, camZ, rw);
+    x += dx; dx += seg.curve;
+
+    seg.clipY = maxY;
+    if (seg.p1.camera.z <= 1 || seg.p2.screen.y >= maxY) continue;
+
+    const s1 = seg.p1.screen, s2 = seg.p2.screen;
+    const pal = seg.water ? COL.water : (seg.color ? COL.light : COL.dark);
+
+    // 草地
+    cx.fillStyle = pal.grass;
+    cx.fillRect(0, s2.y, W, s1.y - s2.y + 1);
+    // 路肩(縞)
+    const r1 = s1.w * 0.16, r2 = s2.w * 0.16;
+    poly(s1.x - s1.w - r1, s1.y, s1.x - s1.w, s1.y, s2.x - s2.w, s2.y, s2.x - s2.w - r2, s2.y, pal.rumble);
+    poly(s1.x + s1.w + r1, s1.y, s1.x + s1.w, s1.y, s2.x + s2.w, s2.y, s2.x + s2.w + r2, s2.y, pal.rumble);
+    // 路面
+    poly(s1.x - s1.w, s1.y, s1.x + s1.w, s1.y, s2.x + s2.w, s2.y, s2.x - s2.w, s2.y, pal.road);
+    // センターラインは……酷道なので、ありません
+
+    fogRect(s1.y, s2.y, n);
+    maxY = Math.min(maxY, s2.y);
+    drawn.push(seg);
+  }
+
+  // スプライト(奥→手前)
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const seg = drawn[i];
+    for (const sp of seg.sprites) if (!sp.hit || !sp.deadly) drawSprite(sp, seg, 0.5);
+    for (const car of seg.cars) {
+      const pct = ((car.z % SEG_L) + SEG_L) % SEG_L / SEG_L;
+      drawCar(car, seg, pct);
+    }
+  }
+
+  drawPlayer();
+
+  if (crashTimer > 0.9) {
+    cx.font = `${Math.min(W,520)/6}px sans-serif`;
+    cx.textAlign = "center"; cx.textBaseline = "middle";
+    cx.fillText("💥", W/2, H - Math.min(H*0.16,130) - 60);
+  }
+}
+
+/* ================= ループ ================= */
+let lastT = 0, rafId = 0;
+function loop(t) {
+  rafId = requestAnimationFrame(loop);
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+  if (state === "play") update(dt);
+  render();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { cancelAnimationFrame(rafId); }
+  else { lastT = performance.now(); rafId = requestAnimationFrame(loop); }
+});
+
+/* ================= 画面遷移 ================= */
+function startGame() {
+  resetGame();
+  state = "play";
+  document.getElementById("startOverlay").classList.add("hidden");
+  document.getElementById("overOverlay").classList.add("hidden");
+  document.getElementById("hud").style.display = "flex";
+  ["btnL","btnR","btnB","btnSound"].forEach(id =>
+    document.getElementById(id).style.display = "flex");
+  initAudio(); ac && ac.resume && ac.resume();
+  toast("🏁 御坊 スタート!<small>龍神をめざして</small>", 1600);
+}
+function gameOver() {
+  state = "over";
+  engineSound();
+  const score = Math.floor(meters) + cpCount * 500;
+  let isBest = false;
+  if (score > best) { best = score; isBest = true;
+    try { localStorage.setItem("kokudoKartBest", String(best)); } catch(e) {}
+  }
+  document.getElementById("resDist").textContent =
+    "走行距離: " + (meters >= 1000 ? (meters/1000).toFixed(2) + "km" : Math.floor(meters) + "m");
+  document.getElementById("resCp").textContent = "通過した看板: " + cpCount;
+  document.getElementById("resScore").textContent = score.toLocaleString() + "点";
+  document.getElementById("resBest").innerHTML = isBest
+    ? '<span class="best-mark">🎉 じこベスト更新!</span>'
+    : "じこベスト: " + best.toLocaleString() + "点";
+  document.getElementById("overOverlay").classList.remove("hidden");
+  ["btnL","btnR","btnB"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+}
+
+document.getElementById("btnStart").addEventListener("click", startGame);
+document.getElementById("btnRetry").addEventListener("click", startGame);
+
+/* ================= 起動 ================= */
+buildTrack(); initCars();
+rafId = requestAnimationFrame(loop);
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  try { navigator.serviceWorker.register("sw.js"); } catch(e) {}
+}
+})();
+</script>
+</body>
+</html>
