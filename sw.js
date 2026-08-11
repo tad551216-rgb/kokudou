@@ -5,7 +5,7 @@
 // 再デプロイ時は CACHE_NAME のバージョンを必ず上げること
 const TT_NS = 'tt:kokudou:';
 const TT_OLD = 'kokudo-kart-v1';   /* 旧名。次の更新のときに消して構いません */
-const CACHE_NAME = TT_NS + 'v1';
+const CACHE_NAME = TT_NS + 'v2';
 const ASSETS = [
   "./index.html",
   "./manifest.json",
